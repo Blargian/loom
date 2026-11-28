@@ -301,11 +301,21 @@ record: the run and its usage counters.
   before Edit/Write, asks memory.for_file what Loom knows about the file (its
   files[] facet, the person's namespace and the repository's team-rules
   namespace) and injects, as additionalContext on the read's result or
-  before the edit, a heading the plugin writes, the server's text unchanged
-  inside a recalled-data block whose tags carry an id only this install can
-  compute, and after the block, in the plugin's words, how to remove a wrong
-  team rule and read rows left out (each only when the server's text ends
-  with that footer). The block costs no model request, and a file with no
+  before the edit, the server's text unchanged inside a recalled-data block
+  whose tags carry an id only this install can compute, and after the block,
+  in the plugin's words, how to remove a wrong team rule and read rows left
+  out (each only when the server's text ends with that footer). The block's
+  fixed text is its two tags, its note and the server's first line, which
+  names the file; the note names shared namespaces only when the block holds
+  a row of the team-rules namespace, and another member's row in the person's
+  own namespace does not add it. The person's rows are asked for by the
+  checkout's `repo:<id>` tags, the session scope's and each remote's (the
+  scope's id is one remote's, and which one follows the cached index match),
+  and not by the `project:` tag, so a row of another repository checked out
+  under the same folder name or `LOOM_PROJECT_NAME` is not served; a checkout
+  with no remote, and a folder outside git (where only an edit asks, by the
+  bare file name), asks by the `project:` tag. The block costs no model
+  request, and a file with no
   memory adds nothing. A read is Read's file, a Grep of one file, and in a
   shell command each file read whole or by a line range (`cat`, `sed -n`,
   `head`, `tail`, an awk NR range) or searched by name (`grep pattern file`),
@@ -322,7 +332,10 @@ record: the run and its usage counters.
   not asked about again, and costs no git call and no request. Before an
   edit a file asked about in the last 30 min (LOOM_FILE_CONTEXT_TTL_MIN) is
   not asked about again; an edit lookup the server did not answer counts for
-  the file's edits alone, so a read of it still asks.
+  the file's edits alone, so a read of it still asks. An empty answer counts
+  as asked, except while the checkout's last repository lookup is one the
+  server did not answer: the request then lacks the id of a fork's parent
+  that only the server names, so the file's next read or edit asks again.
   A read's lookups are bounded: at most three files per call, asked side by
   side and given up after 1 s (started as a hook of its own, the script ends
   its process by 2 s whatever hangs);
@@ -602,8 +615,8 @@ Switches read on/true/1/yes and off/false/0/no. Defaults in parentheses.
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------- |
 | `LOOM_API_KEY`, `LOOM_BASE_URL`                                                                                                               | every hook                    | the credential and the server                                                                   |
 | `LOOM_ORG`, `LOOM_NAMESPACE`, `LOOM_AGENT`                                                                                                    | every hook                    | identity; default from the token's claims (`coding` namespace)                                  |
-| `LOOM_PROJECT_NAME`, `LOOM_PROJECT_SCOPE` (tag)                                                                                               | every hook                    | project name override; `namespace` makes the project the namespace                              |
-| `LOOM_REPO_REMOTE`                                                                                                                            | every hook                    | the remote the `repo:<id>` tag hashes                                                           |
+| `LOOM_PROJECT_NAME`, `LOOM_PROJECT_SCOPE` (tag)                                                                                               | every hook                    | project name override (file memory is asked by repository); `namespace` makes it the namespace  |
+| `LOOM_REPO_REMOTE`                                                                                                                            | every hook                    | the remote the `repo:<id>` tag hashes; file memory is then asked by that id alone               |
 | `LOOM_MODE` (both), the `mode` option                                                                                                         | every hook, headers helper    | `both`, `memory` or `code`: the planes the session uses                                         |
 | `LOOM_CLIENT` (claude-code)                                                                                                                   | every hook                    | the client name when no argument names it                                                       |
 | `LOOM_HOOK_TIMEOUT_MS`, `LOOM_HOOK_EXIT_MS`                                                                                                   | every hook                    | request bound and exit grace overrides                                                          |
