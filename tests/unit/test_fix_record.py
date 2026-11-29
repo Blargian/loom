@@ -72,8 +72,26 @@ def _shell(command: list[str], output: str, *, key: str = "command") -> dict[str
     return {"kind": "command_run", "tool_name": "shell", "narrative": narrative}
 
 
+def _ended(stdout: str, command: str = _RUN, *, room: int = 690) -> dict[str, Any]:
+    """A command step as the plugin sends a long output: the JSON the tool answered
+    with, whose stream keeps its last whole lines after the mark of the cut."""
+    kept = stdout[-room:]
+    kept = kept[kept.index("\n") :] if len(kept) < len(stdout) else kept
+    mark = f"…[{len(stdout) - len(kept)} chars elided]" if len(kept) < len(stdout) else ""
+    asked = json.dumps({"command": command, "description": "Run the tests"})
+    shown = json.dumps({"stdout": mark + kept, "stderr": "", "interrupted": False})
+    assert len(shown) <= 800
+    narrative = f"[command_run] tool=Bash\ninput: {asked}\noutput: {shown}"
+    return {"kind": "command_run", "tool_name": "Bash", "narrative": narrative, "file_paths": []}
+
+
 _PASS = "..\n2 passed in 0.03s"
 _FAIL = "F.\n1 failed, 1 passed in 0.04s"
+# Two runs of one command: the first one's failure is further from the end than the
+# client keeps, and the end shows the pass of the second.
+_SECOND_PASSED = (
+    "F\n1 failed in 0.10s\n" + "tests/b.py::test_x PASSED\n" * 40 + "40 passed in 0.31s"
+)
 # A poll of a background command's output: its input names no command.
 _POLL = {
     "kind": "command_run",
@@ -111,6 +129,12 @@ def test_a_command_line_input_and_a_summary_on_stderr_are_read() -> None:
     }
     assert fix_record.session_activity([_edit(), run]) == fix_record.Activity(
         edited=(_FILE,), commands=(command,)
+    )
+    # A brace group that opens a command line is a command, not JSON that names none.
+    group = "{ ./run_tests.sh; } 2>&1 | tail -5"
+    grouped = {**run, "narrative": run["narrative"].replace(command, group)}
+    assert fix_record.session_activity([_edit(), grouped]) == fix_record.Activity(
+        edited=(_FILE,), commands=(group,)
     )
 
 
@@ -189,6 +213,31 @@ def test_a_command_line_input_and_a_summary_on_stderr_are_read() -> None:
         ],
         [_edit(), _run("+    2 passed in 0.03s", "git diff tests/unit/test_parse.py")],
         [_run("", "pytest -q"), _edit(), _POLL],
+        # The command goes on after a run that failed and runs the tests again: the end
+        # of its output is the verdict of the last run alone.
+        *(
+            [_edit(), _ended(_SECOND_PASSED, command)]
+            for command in (
+                "pytest tests/a.py -q; pytest tests/b.py -q",
+                "pytest tests/a.py -q\npytest tests/b.py -q",
+                "pytest tests/a.py 2>&1 | tail -20; pytest tests/b.py 2>&1 | tail -20",
+                "pytest tests/a.py -q || true; pytest tests/b.py -q",
+                "pytest tests/a.py -q ||\npytest tests/b.py -q",
+                # the pipe hands the first run's status to `tail`, so `&&` stops nothing
+                "pytest tests/a.py 2>&1 | tail -20 && pytest tests/b.py -q",
+                "for t in tests/a.py tests/b.py; do pytest $t -q; done",
+                "{ for t in tests/a.py tests/b.py; do pytest $t -q; done; } 2>&1 | tail -5",
+                "(for t in tests/a.py tests/b.py; do pytest $t -q; done) | tail -5",
+                'bash -lc "pytest tests/a.py -q; pytest tests/b.py -q"',
+                # no runner is named: either part may be the run
+                "bin/test sympy/core; bin/test sympy/solvers",
+                "{ bin/test sympy/core; bin/test sympy/solvers; } 2>&1 | tail -5",
+                # a runner named in quoted text alone is counted the same way
+                'python -c "import pytest; run(1)"; python -c "import pytest; run(2)"',
+            )
+        ),
+        # The braces of a group are no command: this one only shows text.
+        [_edit(), _run(_PASS, "{ cat /tmp/t.log; } 2>&1 | tail -5")],
     ],
 )
 def test_no_activity_without_an_edit_and_a_pass_seen_after_it(steps: list[dict[str, Any]]) -> None:
@@ -793,19 +842,6 @@ _SYMPY_TEST = (
 )
 
 
-def _ended(stdout: str, command: str = _RUN, *, room: int = 690) -> dict[str, Any]:
-    """A command step as the plugin sends a long output: the JSON the tool answered
-    with, whose stream keeps its last whole lines after the mark of the cut."""
-    kept = stdout[-room:]
-    kept = kept[kept.index("\n") :] if len(kept) < len(stdout) else kept
-    mark = f"…[{len(stdout) - len(kept)} chars elided]" if len(kept) < len(stdout) else ""
-    asked = json.dumps({"command": command, "description": "Run the tests"})
-    shown = json.dumps({"stdout": mark + kept, "stderr": "", "interrupted": False})
-    assert len(shown) <= 800
-    narrative = f"[command_run] tool=Bash\ninput: {asked}\noutput: {shown}"
-    return {"kind": "command_run", "tool_name": "Bash", "narrative": narrative, "file_paths": []}
-
-
 def test_a_long_output_that_keeps_its_end_shows_the_verdict() -> None:
     command = "python tests/runtests.py migrations 2>&1 | tail -20"
     long = "Creating test database for alias 'default'...\n" + "." * 4000 + "\n"
@@ -819,6 +855,27 @@ def test_a_long_output_that_keeps_its_end_shows_the_verdict() -> None:
     # The verdict is further from the end than the client keeps: no pass was seen.
     hidden = _ended(long + _DJANGO_END + "\nDestroying test database for alias 'x'..." * 9, command)
     assert fix_record.session_activity([_edit(), hidden]) is None
+    # A command that runs the tests once hides no earlier run, whatever else it does, and
+    # neither does one that stops at a failed run (`&&`).
+    for once in (
+        "cd /work/repo && source .venv/bin/activate && pytest -q 2>&1 | tail -30; echo exit=$?",
+        "python - <<'EOF'\nfor path in paths:\n    patch(path)\nEOF\npytest tests -q | tail -30",
+        'grep -n "^import pytest" tests/test_a.py; pytest tests/test_a.py -q | tail -3',
+        "pytest tests/a.py -q && pytest tests/b.py -q",
+        # a line end after `&&` joins nothing of its own
+        "cd /work/repo &&\npytest tests/a.py -q &&\n  pytest tests/b.py -q",
+        "source .venv/bin/activate && bin/test sympy/core 2>&1 | tail -30",
+        # the stages of a pipeline are one run, and the braces of a group are no command
+        "bin/test sympy/core 2>&1 | tee /tmp/t.log",
+        "{ ./run_tests.sh; } 2>&1 | tail -5",
+        # quoted text is no part of the command
+        'python -c "import sys; for p in sys.path: print(p)"; pytest tests -q',
+        'grep -E "pytest|unittest" setup.cfg; pytest tests -q | tail -40',
+    ):
+        assert fix_record.session_activity([_edit(), _ended(long + _PASS, once)])
+    # An output stored whole shows every run of the command.
+    both = _run(_PASS + "\n" + _PASS, "pytest tests/a.py -q; pytest tests/b.py -q")
+    assert fix_record.session_activity([_edit(), both])
 
 
 @pytest.mark.parametrize(
@@ -843,6 +900,8 @@ def test_a_long_output_that_keeps_its_end_shows_the_verdict() -> None:
         # The forms other runners close with.
         ("Finished in 0.2 seconds\n5 tests, 0 failures", "mix check", None),
         ("12 runs, 30 assertions, 0 failures, 0 errors, 0 skips", "bin/rails t", None),
+        # A brace group is a command, not a tool input that names none.
+        ("Ran 3 tests in 0.093s\n\nOK", "{ ./run_tests.sh; } 2>&1 | tail -5", None),
     ],
 )
 def test_a_command_that_names_no_runner_is_a_test_run_by_its_closing_summary(

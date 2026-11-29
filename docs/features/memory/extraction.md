@@ -173,15 +173,15 @@ plugin when:
 - another repository's folder inside the checkout was itself written during the session;
 - an edit tool wrote a file the list would leave out: one outside the checkout (a plan
   or a note under the home folder), one git ignores, or one of another repository inside
-  it. The plugins read the edit-tool calls
-  from a Claude Code transcript, so a Codex session's list is sent without this check.
+  it. The plugins read the edit-tool calls from a Claude Code transcript, so a Codex
+  session's list is sent without this check.
 
-Without the list, the session's changes are its edit-tool
-calls among its tool observations, each for the file the tool was given (the first file
-of a patch that changes several), and its test runs are the ones after the last such
-call. A file changed through the shell is then not seen: a session that edits only that
-way gets no record, and after a shell change that follows the last passing run the record
-still says the tests passed.
+Without the list, the session's changes are its edit-tool calls among its tool
+observations, each for the file the tool was given (the first file of a patch that
+changes several), and its test runs are the ones after the last such call. A file changed
+through the shell is then not seen: a session that edits only that way gets no record,
+and after a shell change that follows the last passing run the record still says the
+tests passed.
 
 **What ran its tests.** The test runs are read from the session's tool observations
 (`observe.record`, which the plugins send after each tool call), in the order of the
@@ -199,9 +199,10 @@ its output is an earlier run's: `tail -3 /tmp/test.log`, a `git diff` of a test 
 is a command whose every part, between `;`, `&&`, `||`, `|` and line ends, starts with
 `cat`, `tail`, `head`, `less`, `more`, `grep`, `rg`, `wc`, `ls`, `git`, `sed -n`, `echo`,
 `cd`, `sleep` or `wait`, and a tool call whose input names no command (a poll of a
-background command's output). A summary shown any other way (`python -c`, a script that
-prints a log) is read as a run, and the record then lists a pass that may have been seen
-before the last change.
+background command's output). The braces of a group are no command of their own:
+`{ cat a.log; } 2>&1 | tail -5` only shows text. A summary shown any other way
+(`python -c`, a script that prints a log) is read as a run, and the record then lists a
+pass that may have been seen before the last change.
 
 The last run must show the summary a runner closes a clean run with: `2 passed`,
 unittest's `OK`, `# fail 0`, `Tests: 2 passed`, `3 examples, 0 failures`, or counts with a
@@ -219,6 +220,20 @@ unchanged, when:
   800 characters of what a command printed, from a line start, and the server the start
   and the end of a longer output a client sends whole. A runner that prints more than
   that after its verdict (a line for each of many parallel workers) shows no pass;
+- the output of its last run was cut and its command may have run the tests again after
+  a run that failed, whose failure is then in the part that was not stored. That is a
+  command with a loop (`for`, `while`, `until`), whatever the loop runs, or with two runs
+  that anything but `&&` joins, as in `pytest a; pytest b`, or that `&&` joins after a
+  piped run, as in `pytest a | tail -5 && pytest b`, where the pipe hides the first run's
+  status. A run is a pipeline (the commands that `|` joins, which run once, together)
+  with a command that names a runner and does more than show text. In a command that
+  names no runner outside quoted text (a project's own script, a runner started from
+  `python -c`), every pipeline that does more than show text counts as a run, since any
+  of them may be the one: `bin/test a; bin/test b` gets no record from a cut output, and
+  neither does `export X=1; bin/test a` or
+  `source venv/bin/activate; bin/test a | tail -30`. With `&&` in place of `;` the last
+  two get one. Quoted text is not read, except the script that `sh -c` or `bash -lc` is
+  handed;
 - its runner prints no closing summary for the run (`go test` prints one line per
   package).
 
