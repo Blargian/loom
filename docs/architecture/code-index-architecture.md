@@ -651,6 +651,12 @@ the rows (`code/domain/index/search_confidence.py`, `code/app/search/calibrate.p
   into its distractor range, or, with no calibration,
   `LOOM_MEMORY_SEARCH_ABSTAIN_THRESHOLD` set at or over `LOOM_LLM_RERANK_SKIP_ABOVE`.
   The search reads 0.5 then too, and `calibration_explanation` says so.
+- **No results.** An abstain that returns no result reads 0.0.
+- **A second vector model.** The scale is the served embedder's. A request's
+  `vector_model` with no shortlist ranks on its own cosines, which are read on that
+  scale all the same, as its abstention is.
+- **No vector leg to read.** An exact symbol match reads a fixed 0.95 and the history
+  route 0.5.
 - **Not abstention.** Abstention is decided apart from the confidence, on the fused
   list: its top cosine under the abstain threshold (`below_threshold`), or a
   route-aware score (that cosine, its margin over the second hit, route agreement and
@@ -670,15 +676,22 @@ questions about a named identifier. An unmatched identifier does not disable
 saturation. Per-symbol deduplication still removes repeated chunks of one definition,
 and continuation pages retain the final served order.
 
+For a question about the implementation, ranking multiplies the score of a test,
+example, fuzzer or benchmark path by 0.35 and the score of a prose file by
+`LOOM_CODE_SEARCH_PROSE_PENALTY`: such a file is ranked lower, never dropped. The prose
+penalty is off for a search constrained to paths and for a symbol lookup.
+
 A question asks for tests when it holds a test word (`test`, `pytest`, `fixture`,
 `ci`), and for documentation when it holds a documentation word (`docs`, `changelog`,
 `tutorial`). Test intent turns off the test-path penalty, the fan-in prior, the kind
-prior and per-file saturation; documentation intent turns off the prose penalty. A
+prior and per-file saturation, and lets the definition leg return a definition on a
+test path; documentation intent turns off the prose penalty. A
 question with more lexemes than `LOOM_CODE_SEARCH_QUERY_MAX_TOKENS` is an issue body,
 where such a word names where a fault showed: a traceback path, a version listing, a
 link. Only its first 16 lexemes are read for intent, which hold the title of a report
-or the request a long prompt opens with. A long prompt that states its request after
-that opening is ranked as a report.
+or the request a long prompt opens with. They are counted in the question as sent, so a
+template's headings before the title are among them. A long prompt that states its
+request after that opening is ranked as a report.
 
 ### Symbol bodies
 
