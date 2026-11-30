@@ -19,9 +19,14 @@ named on a closing line); the other rows are cut at `token_budget` (its header
 and removal footer always print, and its "… more" line whenever a row is left
 out). `extra_namespaces` (a repository's primary code namespace, where its team
 file rules and design decisions live) runs the same query per readable
-namespace, merged in the same order, team rows marked with their author. Each
-hit carries its `source_resource_id` and its `verification` state; a decision's
-rendered line carries the source after its value.
+namespace, merged in the same order, team rows marked with their author. Where
+the deployment's default scope is `all_mine`
+(`memory_search_default_namespace_scope`) and the request names its repository
+(a `repo:` tag), the rows the caller wrote in their other own namespaces are
+read as well, by those tags; they follow the others in the places `top_k` and
+`token_budget` leave, each on one capped line that names its namespace. Each
+hit carries its `source_resource_id` and its `verification` state; a
+decision's rendered line carries the source after its value.
 """
 
 from __future__ import annotations
@@ -59,8 +64,9 @@ class MemoryForFileInput(BaseModel):
     # read beside `namespace`. Each is checked for read access like `namespace` would be
     # and skipped silently when unreadable; its rows carry `namespace` and render as
     # "Team rule (by <actor>):", or "Decision (by <actor>):" for a decision, which carries
-    # its source. The tag filter applies to `namespace` only — a code namespace is
-    # already the repository's.
+    # its source. The tag filter applies to `namespace` (and its `repo:` tags to the
+    # caller's other own namespaces), never to these: a code namespace is already the
+    # repository's.
     extra_namespaces: list[str] = Field(default_factory=list, max_length=2)
 
 
@@ -79,8 +85,9 @@ class _MemoryForFileHit(BaseModel):
     status: str = "active"
     agent: str = ""
     updated_at: datetime | None = None
-    # Where the row lives — the request's namespace or one of
-    # its extra_namespaces.
+    # Where the row lives: the request's namespace, one of its extra_namespaces, or
+    # another of the caller's own namespaces, for a row the caller wrote there (a
+    # deployment whose default scope is all_mine).
     namespace: str = ""
     # Who wrote the row (`human:<subject>` / `process:<subject>`);
     # a team row (rule or decision) renders with it.
@@ -117,11 +124,15 @@ class MemoryForFileOutput(BaseModel):
     total: int
     # Matching rows: `constraint`-tagged first, then pinned, then by confidence,
     # then newest; a row the conflict check linked to an older one of its namespace is
-    # placed above it (two typed decisions keep their order).
+    # placed above it (two typed decisions keep their order). The rows the caller wrote in
+    # their other namespaces (a deployment whose default scope is all_mine) follow these,
+    # in the same order among themselves.
     hits: list[_MemoryForFileHit]
-    # Prompt-ready block: decisions and constraints whole, the other rows cut at token_budget.
-    # A row that names code says on its line its code state, the commit its link was
-    # anchored at and the day it was first written, and one sentence after the header says
+    # Prompt-ready block: decisions and constraints whole, the other rows cut at token_budget;
+    # a row the caller wrote in another of their namespaces on one capped line, in the room
+    # the others left. A row that names code says on its line its code state, the commit
+    # its link was anchored at and the day it was first written, and one sentence after the
+    # header says
     # what was compared: no code for an unlinked row, the repository as indexed for the
     # others, never the caller's checkout. Empty when total == 0.
     rendered: str = ""

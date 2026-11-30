@@ -600,7 +600,10 @@ the `repo:<id>` tag of each of its remotes and of the repository its index match
 written in another repository is then not shown, even when both checkouts have the same
 folder name or the same `LOOM_PROJECT_NAME`, nor is a row that carries the `project:` tag
 alone; a worktree under another folder name gets the repository's rows. A checkout with no
-remote asks by the `project:` tag. A file is looked up
+remote asks by the `project:` tag. On a deployment whose default scope is `all_mine`
+(`LOOM_MEMORY_SEARCH_DEFAULT_NAMESPACE_SCOPE`), the lookup of a checkout with a remote
+also returns the rows you wrote in your other namespaces, the ones prompt recall reads; a
+row from one names its namespace. A file is looked up
 once per session and agent context, including an empty answer; a compaction clears that,
 and before an edit a file shown more than `LOOM_FILE_CONTEXT_TTL_MIN` minutes ago is
 looked up again. An empty answer does not count while the checkout's last repository
