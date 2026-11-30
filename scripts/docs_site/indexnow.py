@@ -48,6 +48,7 @@ SITE_BUILD_INPUTS = (
     "docs/lib/site-identity.mjs",
     "docs/package-lock.json",
     "docs/package.json",
+    "docs/scripts/prepare-click-ui.mjs",
     "docs/scripts/prepare-content.mjs",
     "docs/theme.css",
     "docs/vercel.json",
@@ -73,6 +74,10 @@ BUILD_INPUTS = (
     "docs/components/DocsPagination.astro",
     "docs/components/DocsSearch.astro",
     "docs/components/DocsSearchMarkup.astro",
+    "docs/components/SiteFooter.astro",
+    "docs/components/documentation-link.ts",
+    "docs/components/site-frame-copy.ts",
+    "docs/components/site-locales.ts",
 )
 
 
