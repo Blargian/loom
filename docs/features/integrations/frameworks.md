@@ -1153,25 +1153,38 @@ explicit, including after an automatic invocation ends. All calls retain respons
 observation, so a marked or malformed reply protects earlier contributors before
 returning or refusing. Namespace, thread and user ids supply no protection authority.
 
-`LoomStore` (`sdk/python/loom/integrations/langgraph.py`) is a LangGraph `BaseStore`, so
-every graph node reaches it through `get_store()`.
+Install the Python SDK and LangGraph to use `LoomStore` as a native `BaseStore`:
+
+```bash
+pip install clickhouse-loom langgraph
+```
+
+In this example, `builder` is the application's `StateGraph`, `input_state` is the
+state to pass to the graph, and `protection` is the application's `SessionProtection`
+for this conversation. Use a stable non-empty `user_id` without `/` or `.`, such as a
+UUID string. Pass the store to `compile` so nodes can reach it through `get_store()`.
 
 ```python
 from loom import Agent
 from loom.integrations.langgraph import LoomStore
 
-store = LoomStore(Agent(org="acme", namespace="support", agent="assistant"))
-graph = builder.compile(store=store)  # nodes: store = get_store()
-
-# inside a node
-store.put(("users", user_id), "prefs", {"seat": "aisle"})
-store.search(("users", user_id), query="seating preference", limit=3)
-
-store.close()  # after the sync API: closes the agent and the loop the sync methods ran on
+loom_agent = Agent(
+    org="acme", namespace="support", agent="assistant", session_protection=protection
+)
+store = LoomStore(loom_agent)
+try:
+    graph = builder.compile(store=store)
+    store.put(("users", user_id), "prefs", {"seat": "aisle"})
+    matches = store.search(("users", user_id), query="seating preference", limit=3)
+    result = graph.invoke(input_state, config={"max_concurrency": 1})
+finally:
+    store.close()
 ```
 
-Use one store either through the sync methods or through the `a*` ones; the sync methods
-run the agent on an event loop the store owns.
+Use one store either through the sync methods or through the `a*` methods. Serialize
+sync calls that share a store: they use the same event loop, which `store.close()`
+closes with the agent. For parallel store calls, run the graph with `ainvoke`, use
+`aput` and `asearch` in its async nodes, and finish with `await loom_agent.close()`.
 
 | LangGraph                                    | Loom                                                                                                                           |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
