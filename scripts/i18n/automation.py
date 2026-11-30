@@ -36,6 +36,21 @@ def git(*args: str, input_text: str | None = None) -> str:
     return command("git", *args, input_text=input_text)
 
 
+def contains_commit(ancestor: str, descendant: str) -> bool:
+    if not SHA.fullmatch(ancestor) or not SHA.fullmatch(descendant):
+        return False
+    return (
+        subprocess.run(
+            ["git", "merge-base", "--is-ancestor", ancestor, descendant],
+            cwd=t.ROOT,
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        == 0
+    )
+
+
 def fetch(ref: str) -> str | None:
     result = subprocess.run(
         ["git", "ls-remote", "--exit-code", "--heads", "origin", ref],
@@ -445,7 +460,9 @@ def finalize() -> None:
             "status=completed&per_page=100"
         )
         submitted = any(
-            run.get("conclusion") == "success" and run.get("created_at", "") >= merged["merged_at"]
+            run.get("conclusion") == "success"
+            and run.get("created_at", "") >= merged["merged_at"]
+            and contains_commit(merged.get("merge_commit_sha", ""), run.get("head_sha", ""))
             for run in runs["workflow_runs"]
         )
         if not submitted:

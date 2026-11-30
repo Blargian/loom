@@ -348,20 +348,29 @@ def test_finalizer_retries_unsubmitted_indexnow_after_translation_merge(
 ) -> None:
     monkeypatch.setenv("GITHUB_REPOSITORY", "ClickHouse/loom")
     calls: list[tuple[str, ...]] = []
+    merge = "b" * 40
+    head = "a" * 40
 
     def api(path: str) -> Any:
         if "state=open" in path:
             return []
         if "state=closed" in path:
-            return [{"merged_at": "2026-11-27T18:00:00Z"}]
+            return [{"merged_at": "2026-11-27T18:00:00Z", "merge_commit_sha": merge}]
         if "actions/workflows/docs-site.yml/runs" in path:
             return {
-                "workflow_runs": [{"created_at": "2026-11-27T18:01:00Z", "conclusion": conclusion}]
+                "workflow_runs": [
+                    {
+                        "created_at": "2026-11-27T18:01:00Z",
+                        "conclusion": conclusion,
+                        "head_sha": head,
+                    }
+                ]
             }
         raise AssertionError(path)
 
     monkeypatch.setattr(a, "api", api)
     monkeypatch.setattr(a, "command", lambda *args, **kwargs: calls.append(args) or "")
+    monkeypatch.setattr(a, "contains_commit", lambda ancestor, descendant: True)
 
     a.finalize()
 
@@ -391,6 +400,40 @@ def test_finalizer_retries_the_latest_unsubmitted_translation_merge(
 
     monkeypatch.setattr(a, "api", api)
     monkeypatch.setattr(a, "command", lambda *args, **kwargs: calls.append(args) or "")
+
+    a.finalize()
+
+    assert calls == [("gh", "workflow", "run", "docs-site.yml", "--ref", "main")]
+
+
+def test_finalizer_retries_when_same_second_run_predates_translation_merge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_REPOSITORY", "ClickHouse/loom")
+    calls: list[tuple[str, ...]] = []
+    merge = "b" * 40
+    preceding = "a" * 40
+
+    def api(path: str) -> Any:
+        if "state=open" in path:
+            return []
+        if "state=closed" in path:
+            return [{"merged_at": "2026-11-27T18:00:00Z", "merge_commit_sha": merge}]
+        if "actions/workflows/docs-site.yml/runs" in path:
+            return {
+                "workflow_runs": [
+                    {
+                        "created_at": "2026-11-27T18:00:00Z",
+                        "conclusion": "success",
+                        "head_sha": preceding,
+                    }
+                ]
+            }
+        raise AssertionError(path)
+
+    monkeypatch.setattr(a, "api", api)
+    monkeypatch.setattr(a, "command", lambda *args, **kwargs: calls.append(args) or "")
+    monkeypatch.setattr(a, "contains_commit", lambda ancestor, descendant: False)
 
     a.finalize()
 
