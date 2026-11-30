@@ -543,21 +543,27 @@ function promoteProcedurePages() {
 
 /** Render one contiguous numbered procedure as Blume's Steps component. */
 export function procedureMdx(text) {
-  const headings = [...text.matchAll(/^## (?:(\d+)\. (.+)|.*)$/gm)];
-  const first = headings.findIndex((heading) => heading[1]);
+  const headings = fromMarkdown(text)
+    .children.filter((node) => node.type === "heading" && node.depth === 2)
+    .map((node) => {
+      const source = text.slice(node.position.start.offset, node.position.end.offset);
+      const match = /^## (?:(\d+)\. (.+)|.*)$/.exec(source);
+      return { index: node.position.start.offset, length: source.length, number: match?.[1], title: match?.[2] };
+    });
+  const first = headings.findIndex((heading) => heading.number);
   if (first === -1) return text;
 
   let last = first;
-  while (last + 1 < headings.length && headings[last + 1][1]) last += 1;
+  while (last + 1 < headings.length && headings[last + 1].number) last += 1;
   const procedure = headings.slice(first, last + 1);
   const end = headings[last + 1]?.index ?? text.length;
   let result = `${text.slice(0, procedure[0].index)}<Steps>\n\n`;
   for (let index = 0; index < procedure.length; index += 1) {
     const heading = procedure[index];
-    const bodyStart = heading.index + heading[0].length;
+    const bodyStart = heading.index + heading.length;
     const bodyEnd = procedure[index + 1]?.index ?? end;
-    result += `<a id=${JSON.stringify(procedureHeadingId(heading[1], heading[2]))}></a>\n`;
-    result += `<Step title=${JSON.stringify(heading[2])}>${text.slice(bodyStart, bodyEnd)}</Step>\n\n`;
+    result += `<a id=${JSON.stringify(procedureHeadingId(heading.number, heading.title))}></a>\n`;
+    result += `<Step title={${JSON.stringify(heading.title)}}>${text.slice(bodyStart, bodyEnd)}</Step>\n\n`;
   }
   return `${result}</Steps>\n\n${text.slice(end)}`;
 }

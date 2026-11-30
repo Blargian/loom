@@ -165,7 +165,7 @@ test("renders numbered source sections as Steps only in prepared content", () =>
   const source =
     "# Quickstart\n\nIntro.\n\n## 1. Boot the stack\n\nRun it.\n\n## 2. Open the dashboard\n\nOpen it.\n\n## Optional\n\nMore.\n";
   const expected =
-    '# Quickstart\n\nIntro.\n\n<Steps>\n\n<a id="1-boot-the-stack"></a>\n<Step title="Boot the stack">\n\nRun it.\n\n</Step>\n\n<a id="2-open-the-dashboard"></a>\n<Step title="Open the dashboard">\n\nOpen it.\n\n</Step>\n\n</Steps>\n\n## Optional\n\nMore.\n';
+    '# Quickstart\n\nIntro.\n\n<Steps>\n\n<a id="1-boot-the-stack"></a>\n<Step title={"Boot the stack"}>\n\nRun it.\n\n</Step>\n\n<a id="2-open-the-dashboard"></a>\n<Step title={"Open the dashboard"}>\n\nOpen it.\n\n</Step>\n\n</Steps>\n\n## Optional\n\nMore.\n';
 
   assert.equal(procedureMdx(source), expected);
 });
@@ -173,7 +173,21 @@ test("renders numbered source sections as Steps only in prepared content", () =>
 test("preserves source heading anchors when rendering steps", () => {
   const source = "## 1. Boot the stack\n\nRun it.\n";
   const expected =
-    '<Steps>\n\n<a id="1-boot-the-stack"></a>\n<Step title="Boot the stack">\n\nRun it.\n</Step>\n\n</Steps>\n\n';
+    '<Steps>\n\n<a id="1-boot-the-stack"></a>\n<Step title={"Boot the stack"}>\n\nRun it.\n</Step>\n\n</Steps>\n\n';
+
+  assert.equal(procedureMdx(source), expected);
+});
+
+test("does not render fenced examples as steps", () => {
+  const source = "# Examples\n\n```markdown\n## 1. Example heading\n```\n";
+
+  assert.equal(procedureMdx(source), source);
+});
+
+test("serializes quoted step titles as JSX expressions", () => {
+  const source = '## 1. Select "Automatic"\n\nChoose it.\n';
+  const expected =
+    '<Steps>\n\n<a id="1-select-automatic"></a>\n<Step title={"Select \\"Automatic\\""}>\n\nChoose it.\n</Step>\n\n</Steps>\n\n';
 
   assert.equal(procedureMdx(source), expected);
 });
