@@ -1323,7 +1323,7 @@ OPS: dict[str, OpSpec] = {
         "CodeRepoAddBody",
         "CodeRepoAddOutput",
         False,
-        "viewer",
+        "writer",
         "stable",
         30000,
         True,
@@ -7640,6 +7640,7 @@ class CodeRepoSummary(TypedDict, total=False):
     org: Required[str]
     namespace: Required[str]
     repo: Required[str]
+    repo_key: NotRequired[str]
     branch: Required[str]
     git_head: NotRequired[str]
     clone_head: NotRequired[str]
