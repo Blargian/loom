@@ -34,7 +34,9 @@ is JSON on stdin.
   the payload to a job file (`loom-record-<Event>-<ms>-<pid>.json`, mode 0600), starts
   one detached process that runs the event's recording scripts on it, and
   exits, so the host waits for node to start, one file write and one spawn,
-  whatever the server's round trip. With no credential it starts nothing.
+  whatever the server's round trip. With no credential it starts nothing,
+  and after a tool call it starts one only where `loom-capture` records
+  something of the call (**loom-capture**, below).
   The job file is on disk before the hook returns and the detached process
   has its own session and no inherited stdio, so the hand-off outlives the
   hook and the host process, and the host cannot end it (**SessionEnd
@@ -80,7 +82,12 @@ is JSON on stdin.
   and before a shell command none, unless the command runs `gh`.
 - **Where a hook has nothing to add, less is waited for.** Under Claude Code
   a shell command starts no process before it unless it runs `gh` and, after
-  one that only reads, a process that loads no code script; no stop is the
+  one that only reads, a process that loads no code script; a tool call that
+  leaves nothing to add and nothing to record starts one process, which
+  reads the payload and exits, and no second one (in code mode every call
+  but an edit, a shell command that may have written a file, a Loom code
+  tool's answer and the read or grep that follows one; in every mode the
+  harness's meta tools); no stop is the
   test gate's to hold unless the install asks for it (the `stop_test_gate`
   option); the session's
   end waits for a hand-off; and a session whose MCP connection carries the
@@ -136,8 +143,8 @@ receives on stdout.
 | PostToolUse loom tools, in loom-record                        | loom-mentor-hint      | tool_name, tool_response           | JSON additionalContext                              | none                                                                                                                                                                                                                                     | `LOOM_MENTOR_HINTS=off`            |
 | PostToolUse Edit\|Write\|MultiEdit, in loom-record            | loom-blast-radius     | tool_input, cwd, transcript        | JSON additionalContext                              | code.impact; code.test_gate for a file's first edit (`LOOM_TEST_GATE=off` or `block` stops that one)                                                                                                                                     | `LOOM_BLAST_RADIUS=off`            |
 | PostToolUse Bash\|PowerShell, in loom-record                  | loom-test-gate        | tool_input, cwd, transcript        | JSON additionalContext                              | code.test_gate for each changed file the command names, once per file; not loaded for a command that only reads                                                                                                                          | `LOOM_TEST_GATE=off` or `block`    |
-| PostToolUse, PostToolUseFailure, PreCompact, Stop, SessionEnd | loom-record           | the payload                        | the one answer of the event's `in loom-record` rows | after a tool call, at Stop and at SessionEnd, starts one detached process, which runs the event's `detached` rows, and runs the event's `in loom-record` rows itself; before a compaction, runs the event's `in loom-record` rows itself | each script's own                  |
-| PostToolUse, PostToolUseFailure, detached                     | loom-capture          | tool_*, session_id, cwd            | none                                                | observe.record; code.outcome; the recalled-keys stash                                                                                                                                                                                    | no token                           |
+| PostToolUse, PostToolUseFailure, PreCompact, Stop, SessionEnd | loom-record           | the payload                        | the one answer of the event's `in loom-record` rows | starts one detached process for the event's `detached` rows, after a tool call only where loom-capture records something of the call, and runs the event's `in loom-record` rows itself; before a compaction, it runs all of them itself | each script's own                  |
+| PostToolUse, PostToolUseFailure, detached                     | loom-capture          | tool_*, session_id, cwd            | none                                                | observe.record; code.outcome; the recalled-keys stash; started only for a call it records something of                                                                                                                                   | no token                           |
 | PreCompact, in loom-record                                    | loom-capture          | session_id                         | none                                                | observe.crystallize                                                                                                                                                                                                                      | no token                           |
 | PreCompact, in loom-record                                    | loom-working-memory   | transcript, cwd                    | none                                                | working_memory.set                                                                                                                                                                                                                       | `LOOM_WORKING_MEMORY=off`          |
 | PreCompact, in loom-record                                    | loom-session-brief    | transcript, cwd                    | none                                                | session.brief_save via the flusher                                                                                                                                                                                                       | `LOOM_SESSION_BRIEF=off`           |
@@ -194,7 +201,9 @@ record: the run and its usage counters.
   Stop, the options turn them on. In code mode a shell command starts no
   process before it, unless it runs `gh`, and `loom-record` after it, which
   runs the test line alone and only for a command that may have written a
-  file; a Stop runs the test gate alone, where the install asks for it; a
+  file; no tool call is handed to a detached process unless the session
+  asked the index something (**loom-capture**, below); a Stop runs the test
+  gate alone, where the install asks for it; a
   compaction has nothing to record.
 - **The ledger runs in every mode.** `run.begin` carries the first prompt
   (the run's goal), `run.complete` the last assistant text, and
@@ -242,7 +251,8 @@ record: the run and its usage counters.
 
 Two lookups can answer a prompt before the model reads it. Each sends the
 first 2,000 characters of the prompt, secrets redacted, to the server and
-adds what comes back to the request. Three install options decide which run;
+adds what comes back to the request; the code pointers' search also sends a
+prompt of more lines or characters with its lines, to 20,000 characters. Three install options decide which run;
 a variable of the same meaning outranks its option, and a wiring with no
 install option (Codex, a hand-wired client) sets the variable.
 
@@ -366,8 +376,9 @@ word (`off`, `false`, `no`, `0`) turns the recall off, and the status check
   it reads with. The
   helper also sends the header `X-Loom-Tool-Loading: on-demand`. Nothing
   asks every session for a Loom call (the instruction block names the search
-  for a task that does not say where its code is, or, where loom-prompt-pack
-  brings the index's pointers with the prompt, for a task they miss), so the
+  for code the agent's own search misses and for a task that names no file or
+  symbol, or, where loom-prompt-pack brings the index's pointers with the
+  prompt, for a task they miss), so the
   server marks no tool schema to load up front and its startup instructions
   say nothing about the code tools (in code mode there are none); every tool
   stays listed for the client's tool search, and the first Loom call of a
@@ -393,13 +404,21 @@ word (`off`, `false`, `no`, `0`) turns the recall off, and the status check
   words, so the list sits inside the recalled-data block. Silent with no
   collection, or when the server does not answer.
 - **loom-session-start, setup line.** In a checkout whose instruction file
-  (CLAUDE.md, at the root or under `.claude/`; AGENTS.md under Codex, or
-  where CLAUDE.md imports it) lacks the block the `loom-setup` skill writes
+  (CLAUDE.md, at the root or under `.claude/`; AGENTS.md under Codex,
+  where CLAUDE.md imports it, or where Claude Code finds no CLAUDE.md)
+  lacks the block the `loom-setup` skill writes
   for the install's setting of the prompt's code pointers (`prompt_pack`,
   whatever `prompt_context` says), or holds the one
   for the other setting, one `Loom:` line says so and names the command, at most once a day for
   each instruction file (a marker among the tmp state files, which the daily
-  sweep removes). The block names a code tool, so the line is printed only
+  sweep removes). Under the same limit the line names a CLAUDE.md that holds
+  only the block beside an AGENTS.md with text of its own: Claude Code reads
+  AGENTS.md only where it finds no CLAUDE.md, so the repository's own
+  instructions reach no session until setup moves the block into AGENTS.md.
+  It also names a current block in an AGENTS.md that Claude Code leaves
+  unread on this machine, for a CLAUDE.local.md or a CLAUDE.md above the
+  checkout: setup adds the CLAUDE.md that imports it.
+  The block names a code tool, so the line is printed only
   when this session's own repository lookup found the checkout in an index:
   silent in memory mode and with `LOOM_CODE_MAP=false` (no lookup runs), in a
   checkout with no git remote or that no index holds, when the lookup did not
@@ -541,6 +560,25 @@ word (`off`, `false`, `no`, `0`) turns the recall off, and the status check
   Read of a returned path or a grep reports `code.outcome`. After a Loom
   memory read it stashes the keys served, for the run's `recalled_keys`.
   PreCompact, Stop and SessionEnd post `observe.crystallize`.
+  Under Claude Code the launcher hands a tool call to the detached process
+  only where the script records something of it (`recordsToolCall` in
+  lib/after-tool.mjs, which the script's own checks read too). With the
+  memory plane that is every call but one of a tool the skip list names
+  that is no Loom memory read. With the code plane it is a loom_code_*
+  result and, while the session's stash file exists, a Read of a file, the
+  Grep tool and a shell command that runs `rg` or `grep`; in code mode
+  nothing else is handed off, so a session that asked the index nothing
+  starts no detached process after a tool call. The launcher's answer errs
+  towards the hand-off (a stash file whose traces have all lapsed still
+  counts), with one bound: the stash file is written by the detached
+  process of the loom_code_* result's hook, after that hook has returned,
+  so a read or grep whose hook starts before the file is there is not
+  handed off and its `code.outcome` is not sent. A read or grep sent in
+  one message with the session's first loom_code_* call is such a call
+  unless it ends well after the answer: no model request separates the
+  two, and the model chose it before it read the answer. A call made
+  after the model has read the answer starts a request later, and once
+  the file exists every later answer's reads are handed off.
 - **loom-prompt-recall.** The hook sends its request bound (`LOOM_HOOK_TIMEOUT_MS`,
   else five round trips, 3,000 to 8,000 ms) as the pack's `deadline_ms`: the
   server leaves out a section still running three quarters of it after the
@@ -593,35 +631,88 @@ word (`off`, `false`, `no`, `0`) turns the recall off, and the status check
   sends no request. On, it sends a prompt of an indexed checkout to the index
   and a prompt of a checkout no hook has looked up in the last ten minutes to
   the repository lookup first (`code.repos`, which carries the remotes' owner
-  and name and no prompt text). They are opt-in because the hook has only the
-  prompt's text to search with: no rule it can apply tells a list that names
-  the code a task changes from one that does not.
+  and name, the host of one on github.com, and no prompt text). They are
+  opt-in because the hook has only the prompt's text to search with: no rule
+  it can apply tells a list that names the code a task changes from one that
+  does not.
   Per prompt in an indexed checkout, one code.search for the request (a
   `<question>`-style wrapper's contents, without sentences that only tell the
   agent how to work or answer; top 3, no bodies) and up to 3 unseen pointers,
   only when the index is not abstaining and labels its own answer low-risk
   (`retrieval_risk`, banded by the deployment's settings); with
   `LOOM_PROMPT_PACK_MIN_CONF` set, when retrieval_confidence is at least that
-  value instead. Under either gate one of the returned units must also be worth
-  carrying, because the model re-reads the pointers on every later request. In
+  value instead. The search reads the request as one line, cut at 2,000
+  characters. A request of more lines or characters goes beside it with its
+  lines, redacted the same way and cut at 20,000 characters (`report`): the
+  index reads the definitions a request names from that text, the innermost
+  frames of a pasted Python traceback, which are printed last and one to a
+  line, and the names spelled as code. A server that does not know the field
+  reads the query alone and names the field in `ignored_args`. Under either
+  gate each unit of the answer is held to the
+  place test on its own, and only the units that pass, the answer's places to
+  edit, are sent, one pointer per place, because the model re-reads the
+  pointers on every later request: a unit that is not a place is not carried
+  by one that is, and an answer with no place sends nothing (`places` in
+  lib/prompt-pack.mjs). In
   Python, C and C++, TypeScript and JavaScript, Go, Rust and Java source a unit
-  counts when it is a definition (a function or method, a class, a named
-  symbol); the file's leading comments and imports and its module-level code do
-  not, and neither does any unit of a source file the index could not parse. A
-  unit of any other file counts: documentation, a notebook, a component file,
-  SQL, shell, configuration, and source the index reads as text (Kotlin, Ruby,
-  PHP, C#, Swift). A test counts only when the request asks for tests. For such
-  a request module-level code, and a unit of a source file the index could not
-  parse, count too: a pytest fixture in `conftest.py` and a CI definition
-  written as assignments are module-level code outside any test directory. The
-  hook reads whether a request asks for tests as the search ranking does: from
-  every search term (a word or a part of an identifier) of a request of at most
-  48 terms, and from the first 16 of a longer one, so an issue that names a test
-  where the fault showed does not ask for tests. A test is a file under a
-  `test`, `tests`, `__tests__`, `spec` or `specs` directory or with a test-style
-  name, so source a framework keeps in a directory named `test` and design
-  documents in a directory named `specs` count only when the request asks for
-  tests.
+  is a place when it is a definition (a function or method, a class, a named
+  symbol); the file's leading comments and imports and its module-level code
+  are not, and neither is any unit of a source file the index could not parse.
+  A unit of any other file is a place: a notebook, a component file, SQL,
+  shell, configuration, and source the index reads as text (Kotlin, Ruby, PHP,
+  C#, Swift). A document is a place when the request asks for documentation
+  or the prompt names the file: `.md`, `.mdx`, `.markdown`, `.rst`, `.adoc`,
+  a change log, release notes or a README by its name (`CHANGES`, `HISTORY`
+  and `NEWS` as written, `changelog`, `release notes` and `readme` in any
+  letter case), and a `.txt` file of a `doc`, `docs` or `documentation`
+  directory that is not a requirements, constraints or CMake file. A unit of
+  another file a fix is not made in is a place only when the prompt names the
+  file: a Python migration file named by its number under `migrations`, and
+  at the top of the repository the `extern` and `release` directories, their
+  documents too, and `setup.py`, `fabfile.py` and `noxfile.py`. A migration
+  written by hand in SQL or another language is source. Generated and
+  vendored files are kept out of the index by its denylist. A file is named,
+  spelled as its path spells it, by the path or a tail of two or more of its
+  segments under any directory, by its base name after `./`, or by a bare
+  base name that has an extension and no directory before it: `CHANGES` as a
+  word names no file. A mention anywhere in the prompt counts, also in a
+  sentence that tells the agent what not to edit and in a pasted traceback:
+  the hook does not read which way a mention points. Naming a file
+  lifts the rule on its path, not the rule on definitions. A test counts when
+  the request asks for tests or the prompt names the test's file. For a request that
+  asks for tests module-level code, and a unit of a source file the index
+  could not parse, count too: a pytest fixture in `conftest.py` and a CI
+  definition written as assignments are module-level code outside any test
+  directory. The hook reads whether a request asks for tests as the search
+  ranking does: from every search term (a word or a part of an identifier) of
+  a request of at most 48 terms, and from the first 16 of a longer one, so an
+  issue that names a test where the fault showed does not ask for tests.
+  Whether a request asks for documentation is read from the same terms: one
+  of `doc`, `docs`, `documentation`, `documented`, `readme`, `changelog`,
+  `release`, `releases`, `guide`, `tutorial` and `manual`, the words for
+  which the search ranking lifts its penalty on documents. A request to
+  change a page that holds none of them gets no pointer to a document it
+  does not name. A
+  test is a file under a `test`, `tests`, `__tests__`, `spec` or `specs` directory or with a test-style name, so source a
+  framework keeps in a directory named `test` and design documents in a
+  directory named `specs` count only for such a request or by name.
+  **One pointer per place.** No pointer's range lies inside another's. A
+  range and the ranges the answer holds inside it (a class and its own
+  methods) are one place: each innermost definition the prompt names stays
+  (the last segment of its name, four characters or more, as a whole word),
+  else the range when the prompt names it, else the one the index ranked
+  first. What is chosen so, when it is a range of more than 200 lines, gives
+  way to the first-ranked definition the answer holds inside it, which is the
+  part of it the search matched, so a long class the prompt names is sent as
+  that method; with none inside it, it is sent as its first line, the
+  definition's signature, with its length
+  (`path:643 Permutation (372 lines)`). For a
+  picked answer (`LOOM_PROMPT_PACK_PICK`) the model's confidence is in its
+  first result, and the pick was measured on its first three: when the first is no place nothing is sent, and no result below the third is. The low-risk label
+  says the index holds code about the prompt, not that the pointers are where
+  a fix is made, and no field of the answer tells the two apart. The place
+  test reads a unit's path and kind and does not tell them apart either: an
+  answer that holds only other places is sent.
   A search with no semantic leg (a server with no embedding
   model, a vector leg that failed or missed its deadline) reads `medium` at
   confidence 0.5 and sends no pointers; `LOOM_PROMPT_PACK_MIN_CONF=0.5` sends
@@ -641,8 +732,11 @@ word (`off`, `false`, `no`, `0`) turns the recall off, and the status check
   pytest for that test, an interpreter was found, the command is at most
   200 characters, and the prompt does not end by saying not to run tests
   (`promptCheck` in lib/test-gate.mjs). It adds no request: one
-  `git ls-files` and the reads of pytest's settings files, inside the
-  prompt's bound. The same prompt at the same commit gets the same bytes.
+  `git ls-files`, the reads of pytest's settings files and, at the
+  session's first line, of how the repository runs pytest (**A pytest
+  command is the checkout's**, below), inside the prompt's bound. The same
+  prompt gets the same bytes for the same commit, interpreter and options
+  read; a session reads its `-n` form once.
   A session is given a test once: the hook notes it in the test gate's
   session state, so neither a later prompt nor the edit of the file names
   it again. The line is the test gate's: LOOM_TEST_GATE=off or block sends
@@ -723,7 +817,8 @@ word (`off`, `false`, `no`, `0`) turns the recall off, and the status check
   asked about). For a file whose answer holds a test that passes every
   check below it prints two lines as additionalContext on that tool
   result: `Loom test for <file>: <command>`, then what the index knows of
-  the test and, for a pytest command, what its output ends with. A file
+  the test and, for a pytest command, what the checkout proves of the
+  command. A file
   with no such test gets nothing: no list of other tests the index
   reaches, no test named by path without a command, and no changed
   definition named as having no linked test. The checks:
@@ -746,23 +841,60 @@ word (`off`, `false`, `no`, `0`) turns the recall off, and the status check
     folder or one above it, up to the checkout's root.
   - **The command can be copied.** An interpreter was found for a pytest
     command (`checkoutPython`), and the command is at most 200 characters.
-    `pytest <path>` is printed as `<python> -m pytest -q -rf <path>`: with
-    those flags the output ends with one `FAILED <file>::<test>` line per
-    failing test and the totals, which the line says.
   - **The person did not rule the run out.** The latest prompt does not end
     by saying not to run tests (`declinesTests`); the transcript is read
     for that only when there is a line to send. The file then stays
     unasked, so its next change after a prompt that takes that back gets
     the line.
 
+  **A pytest command is the checkout's.** `pytest <path>` is printed as
+  `<python> -m pytest <options> <path>`, each part read from the file
+  system with nothing started (`pytestOptions`). A read that
+  finds nothing leaves `<python> -m pytest -q -rf <path>`.
+  - `-q -rf`, with which the output ends in one
+    `FAILED <file>::<test>` line per failing test and the totals (the
+    line says so), only where the settings file pytest reads for the test
+    sets no `addopts` (`pytestAddopts`: the first of pytest.toml,
+    .pytest.toml, pytest.ini, .pytest.ini, pyproject.toml, tox.ini and
+    setup.cfg, with its section, in the test's folder or one above it;
+    a TOML list or string and an ini value over several lines are read).
+    Where the repository set options the line adds none to them.
+  - the repository's `-n` form, where pytest-xdist is installed for the
+    interpreter and `addopts` does not set the workers itself. Installed
+    (`hasXdist`): `xdist/__init__.py` is in the `site-packages` of the
+    virtualenv that holds the interpreter (`pyvenv.cfg` two folders above
+    it), or of the installation the interpreter's file resolves to. The
+    form (`parallelForm`): the first pytest command with `-n auto` or
+    `-n logical` (or `--numprocesses`) in CLAUDE.md,
+    AGENTS.md, CONTRIBUTING.md, CONTRIBUTING.rst, README.md, README.rst,
+    Makefile, tox.ini, noxfile.py and pyproject.toml at the root, then in
+    at most 20 files of .github/workflows by name, each read 256 KB deep.
+    A number of workers is not copied: it is the count of the machine the
+    command was written for. The `-n` has to be the pytest command's own:
+    the words between `pytest` and it are options, their values and
+    paths, so the `-n` of another program on the same line is not read
+    (`workers`). A command the repository does not run is passed over:
+    one with a comment marker before it on its line (`#`, `<!--`, a
+    leading `..` or `;`), and one a sentence rules out with `not`,
+    `never`, `no`, `avoid`, `without` or a word in `n't`, before the
+    command on its line or in what it says of the command after its code
+    span, up to the next clause (``Never use `pytest -n auto` ``,
+    `` `pytest -n auto` is not safe here``). The line names the file:
+    `CLAUDE.md runs pytest with -n auto.` Both are read at the session's
+    first line for the checkout and kept in the test gate's session state.
+
   A file is asked about at its first change only, so a function
   changed later in it is not named; one the server gave no answer for is
   asked about once more. A test is named once per session, at edit time or
   with a prompt (**loom-prompt-pack**, above), and not when
-  the call's own command runs it in this checkout as a whole command,
-  with or without options before the path (`runsHere`: `pytest -q -rf
-<path>` runs `pytest <path>`; `pytest -k name <path>` runs a part of
-  it). The line costs no model request.
+  the call's own command runs it in this checkout (`runsHere`): a pytest
+  command that names the file, whatever its other options and wherever
+  they stand (`pytest -n auto <path>`, `pytest <path> -x`), does; a run of
+  a part of the file (`pytest <path>::test_one`, or one with `-k`, `-m`,
+  `--lf`, `--last-failed`, `--sw`, `--stepwise`, `--deselect`, `--co` or
+  `--collect-only`), a path that is the value of `--ignore`, a run in a
+  container and a command that only prints do not. The line costs no model
+  request.
   A shell command that only reads wrote no file, so it starts no git
   process and asks nothing (`readsOnly` in lib/shell-command.mjs: every
   part of it, across `;`, `&&`, `||`, `|` and line ends, starts a program

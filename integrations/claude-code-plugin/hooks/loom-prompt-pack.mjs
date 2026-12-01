@@ -7,18 +7,29 @@
 // Select one bounded lookup for a qualifying indexed-code question: symbol,
 // callers or impact for a clear named target, otherwise search. Self-contained
 // and local-only tasks skip it. Render the actual evidence without a cross-turn
-// cache; later prompts may follow working-tree or index changes. A search answer
-// of only tests the prompt did not ask for and source outside a definition
-// (leading comments and imports, module-level code) sends nothing.
+// cache; later prompts may follow working-tree or index changes. Each unit of
+// a search answer is held to the place test on its own (`places` in
+// lib/prompt-pack.mjs). In Python, C and C++, TypeScript and JavaScript, Go,
+// Rust and Java source a definition passes, and leading comments, imports
+// and module-level code do not; a unit of any other file passes whatever its
+// kind. A test passes when the prompt asks for tests or names its file, a
+// document when the prompt asks for documentation or names its file, and a
+// numbered Python migration, a top-level `extern` or `release` directory and
+// a packaging script only when the prompt names the file. A class and its
+// own methods send one pointer, a range over 200 lines gives way to a
+// definition the answer holds inside it, and is otherwise sent as its first
+// line and its length. An answer with no unit that passes sends nothing. The
+// test does not say a pointer is where the fix is made: an answer that holds
+// only other places is sent too.
 //
 // Below the pointers of a search answer goes one test line, when the first
-// pointer whose definition the prompt names is a Python file with exactly one
+// pointer sent whose definition the prompt names is a Python file with exactly one
 // tracked test file named after it, in a checkout that configures pytest
-// (`promptCheck` in lib/test-gate.mjs): that test's command and what its
-// output ends with. It costs no request, a session gets a test once, and the
-// test gate does not name it again at edit time. Otherwise nothing is said
-// about tests, and nothing where LOOM_TEST_GATE says off or block: the line is
-// the test gate's.
+// (`promptCheck` in lib/test-gate.mjs): that test's command, written the way
+// the checkout runs pytest. It costs no request, a session gets a test once,
+// and the test gate does not name it again at edit time. Otherwise nothing
+// is said about tests, and nothing where LOOM_TEST_GATE says off or block:
+// the line is the test gate's.
 //
 //   LOOM_PROMPT_PACK=on             enable
 //   LOOM_PROMPT_PACK_MIN_CONF=0.7   skip below this retrieval_confidence; unset, skip
@@ -52,17 +63,7 @@ import {
   scheduleExit,
 } from "../lib/loom-client.mjs";
 import { resolveIndexedRepo } from "../lib/repo-scope.mjs";
-import {
-  PICK_CAP,
-  accept,
-  checkPointer,
-  codeLookup,
-  lookupBody,
-  packPayload,
-  pickHolds,
-  renderPack,
-  worthSending,
-} from "../lib/prompt-pack.mjs";
+import { checkPointer, codeLookup, lookupBody, packPayload, pointerBlock, renderPack } from "../lib/prompt-pack.mjs";
 import { symbolAnswerText } from "../lib/code-shunt.mjs";
 import { renderBlast } from "../lib/blast-radius.mjs";
 import { recalledDataBlock } from "../lib/prompt-recall.mjs";
@@ -93,15 +94,8 @@ function requestLookup(op, body, options) {
   return postBounded("code.search", body, options);
 }
 
-/** The most pointers a search answer sends: fewer for a picked one. */
-const searchCap = (body) => (body.rerank ? Math.min(TOP_K, PICK_CAP) : TOP_K);
-
 function renderLookup(lookup, body, response, repo) {
   if (!response || response.abstain || response.ambiguous) return "";
-  if (lookup.op === "code.search")
-    return accept(response, MIN_CONF) && pickHolds(body, response) && worthSending(response, body.query)
-      ? renderPack(response, { cap: searchCap(body) }).text
-      : "";
   if (lookup.op === "code.symbol") {
     const text = symbolAnswerText(response, { asOf: repo.asOf, namespace: repo.namespace });
     const definition = response.definitions?.[0];
@@ -133,12 +127,12 @@ function renderLookup(lookup, body, response, repo) {
   ).text;
 }
 
-/** The test line for a search answer whose pointers were sent, or "": for the
- *  file `checkPointer` reads from them, inside what is left of the prompt's
- *  bound. The test gate's library is loaded only for a prompt that has such a
- *  file, and the test is noted so the gate does not name it again. */
-async function testLine(res, body, prompt, root, payload, started) {
-  const rel = checkPointer(res, prompt, { cap: searchCap(body) });
+/** The test line for the pointers of a search answer that were sent, or "":
+ *  for the file `checkPointer` reads from them, inside what is left of the
+ *  prompt's bound. The test gate's library is loaded only for a prompt that has
+ *  such a file, and the test is noted so the gate does not name it again. */
+async function testLine(pointers, body, prompt, root, payload, started) {
+  const rel = checkPointer(pointers, prompt);
   const left = started + (body.rerank ? PICK_TIMEOUT_MS : TIMEOUT_MS) - Date.now();
   if (!rel || left <= 0) return "";
   const { promptCheck, remember } = await import("../lib/test-gate.mjs");
@@ -192,9 +186,11 @@ async function main() {
     serverUrl: resolveServerUrl(),
     timeoutMs: left,
   });
-  const text = renderLookup(lookup, body, res, repo);
-  const check =
-    TEST_LINE && text && lookup.op === "code.search" ? await testLine(res, body, prompt, root, payload, started) : "";
+  // A search answer sends its places to edit, and the test line reads the same ones.
+  const sent =
+    lookup.op === "code.search" ? pointerBlock(body, res, prompt, { topK: TOP_K, minConfidence: MIN_CONF }) : null;
+  const text = sent ? sent.text : renderLookup(lookup, body, res, repo);
+  const check = TEST_LINE && text && sent ? await testLine(sent.pointers, body, prompt, root, payload, started) : "";
   scheduleExit(0);
   return text ? packPayload(check ? `${text}\n${check}` : text) : undefined;
 }

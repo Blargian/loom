@@ -877,6 +877,10 @@ class CodeSettings(BaseModel):
     # retirement (code.repo.remove), which only deletes.
     code_intel_enabled: bool = True
 
+    # Maximum render attempts for code.map and orientation context packs when
+    # the indexed head advances; at least 1. Exhaustion returns a retryable overload.
+    code_map_render_attempts: int = Field(default=3, ge=1)
+
     # code.test_gate run recipes (LOOM_CODE_TEST_GATE_RUN_TEMPLATES): JSON list of
     # {"pattern": <regex over the repo-relative test path>, "run": <template>},
     # tried before the built-ins. Templates may use {path} {dir} {stem} {name}
@@ -1179,6 +1183,9 @@ class CodeSettings(BaseModel):
     # REST calls go anonymously (60 requests/h per IP, public repos only; one
     # warning) and the issue mirror is skipped.
     code_github_token: str = ""
+    # code.repos asks GitHub whether a remote the request names on github.com is a
+    # fork, to answer with its parent's index. False: it asks about no remote.
+    code_fork_upstream_lookup_enabled: bool = True
     # Per-merge fast tier: git-poll → diff → re-chunk/re-embed changed files →
     # tree-sitter symbols/edges → context pack → advance watermark. It polls every
     # configured repository; False = nothing polls, and `code.refresh` is the only trigger.
@@ -1692,6 +1699,14 @@ class CodeSettings(BaseModel):
     # code.search response budget in tokens when the request omits token_budget;
     # 0 = unlimited. An explicit request budget overrides this default.
     code_search_token_budget: int = Field(default=0, ge=0)
+    # Token target for MCP search places when the request omits token_budget.
+    # A lone place or cursor page can exceed it. 0 = unlimited.
+    code_search_places_token_budget: int = Field(default=600, ge=0)
+    # Maximum lines in the full body of the leading search place.
+    # 0 = omit the full body.
+    code_search_places_source_max_lines: int = Field(default=30, ge=0)
+    # Maximum distinct query words used to select matching lines in search places.
+    code_search_places_query_max_words: int = Field(default=32, ge=1)
     # Memoise served code.search responses per (org, namespace, request shape)
     # in loom.code_search_memo and replay within the TTL (route "+memo");
     # `fresh=true` bypasses it.
@@ -3718,6 +3733,8 @@ class MemorySearchSettings(BaseModel):
     # the addressed namespace only; "all_mine" also reads the caller's own
     # namespaces (the MCP loom_search asks for it by name), see
     # docs/concepts/identities-and-namespaces.md#reading-several-namespaces.
+    # memory.for_file follows it for a request that names its repository: under
+    # "all_mine" it also serves the rows the caller wrote in their other namespaces.
     memory_search_default_namespace_scope: Annotated[Literal["this", "all_mine"], LIVE] = "this"
     # Namespace kinds an all_mine fan-out spans (memory.search,
     # conversation.search, MCP loom_search; knowledge.search reads
@@ -6860,6 +6877,9 @@ OP_SHAPE_BUDGETS_P99_MS: dict[str, dict[str, int]] = {
     # "rewrite": deduplication dropped the saved turn, + the rewritten row's wait.
     "conversation.save_message": {"rewrite": 350},
     "memory.bulk_get": {"audited": 130},
+    # "own_namespaces": the caller's other namespaces were read too, beside the base scan
+    # and within their own 500 ms bound (a deployment whose default scope is all_mine).
+    "memory.for_file": {"own_namespaces": 550},
     "memory.append_batch": {"webhook": 350},
     "memory.bulk_set": {"webhook": 350},
     "memory.delete": {"webhook": 80},

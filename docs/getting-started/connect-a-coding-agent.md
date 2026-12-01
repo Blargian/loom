@@ -63,7 +63,8 @@ session. Loom's session primer arrives at the top, and from then on:
 
 Then set Loom up in each repository you work in: in a session there, run
 `/loom:loom-setup`. It writes a short block into the repository's `CLAUDE.md`: Loom's
-code search is for a task that does not say where its code is.
+code search is for code the agent's own search misses and for a task that names no file
+or symbol.
 Without that block the agent rarely searches the index
 ([the instruction block](../features/integrations/claude-code.md#the-instruction-block)).
 The plugin adds recalled memory to the first prompt of a session and no code pointers;
@@ -299,8 +300,9 @@ The plugin attaches the code index only when the session starts inside a git che
 an indexed repository:
 
 - It reads the checkout's remotes (`origin`, then `upstream`, then the others) and looks
-  them up among the repositories the server indexes. A fork with no index of its own uses
-  its parent's index.
+  them up among the repositories the server indexes. A fork on github.com with no index
+  of its own uses its parent's index; a fork on another host does when one of its remotes
+  (`upstream`, by convention) names the parent.
 - You need read access to that repository's code namespace. The dashboard's
   **Repositories** page shows what you can read and lets you join.
 - On a match, the session's code questions are scoped to that repository, and grep and

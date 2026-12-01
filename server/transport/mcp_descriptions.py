@@ -509,8 +509,9 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "memory.for_file": (
         "What Loom knows about ONE file, shaped for the moment before an edit: "
-        "memories whose files[] facet names the path "
-        "(repo-relative or bare filename both match). Rows tagged `constraint` "
+        "memories whose files[] facet names the path (the path itself, a tail of "
+        "it such as a bare file name, or an absolute path ending in it; give the "
+        "path from the repository's root). Rows tagged `constraint` "
         "come first, then pinned, then by confidence; `rendered` is a "
         "prompt-ready block: decisions and constraints whole, the other rows "
         "cut at token_budget. The Claude Code plugin calls "
@@ -801,11 +802,15 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "`rejected_revisions` on match) and submit a full `graph` with a "
         "`reason`. Keep node ids for steps you did not change so their "
         "statistics carry over. loom validates the structure, refuses a "
-        "topology the gate already reverted (unless force=true), snapshots "
-        "the prior graph and opens a new revision; runs you record from now "
-        "on count against it. The next procedure.evolve with enough runs on "
-        "both sides ACCEPTS it or REVERTS to the prior graph and remembers "
-        "the rejection. One pending revision at a time."
+        "topology the gate already reverted (unless force=true), keeps the "
+        "last accepted graph and opens a new revision that serves at once; "
+        "runs you record from now on count against it. The next "
+        "procedure.evolve with enough runs on both sides ACCEPTS it or "
+        "RESTORES the accepted graph and remembers the rejection. A revision "
+        "proposed while another is still under test replaces it and is judged "
+        "against the same accepted graph; proposing the accepted graph again "
+        "withdraws the revision under test. `outcome` says which happened: "
+        "opened, superseded or withdrawn."
     ),
     "procedure.fork": (
         "Adopt a procedure from another namespace you can read into this "
@@ -1419,8 +1424,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "code.search": (
         "Find implementations by question, behavior or identifier using `query`. "
-        "Returns indexed source, file:line spans and linked project decisions and lessons. "
-        "Use returned evidence before reading more files. For a definition use "
+        "Returns places with matching lines; `bodies: 'auto'` adds source and `next_cursor`, "
+        "a larger `top_k` or `token_budget` more places. For a definition use "
         "code.symbol, for callers use code.callers, and for exact text use code.grep. "
         "Use local tools on request, for uncommitted or unindexed code, or if the index "
         "is unavailable or abstains. For synthesized answers use code.ask. "
