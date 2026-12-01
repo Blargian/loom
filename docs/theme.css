@@ -7,7 +7,7 @@
   --loom-docs-measure: 60ch;
 }
 
-:root[data-theme="dark"] {
+:root:not([data-theme="light"], [data-cui-theme="light"]) {
   --blume-background: var(--click-global-color-background-default, #1f1f1c);
   --blume-foreground: var(--click-global-color-text-default, #ffffff);
   --blume-muted: var(--click-global-color-background-muted, #282828);
@@ -22,12 +22,12 @@
   --blume-content-width: 100%;
 }
 
-:root[data-theme="dark"] .loom-logo-background,
-:root[data-theme="dark"] .loom-logo-cutout {
+:root:not([data-theme="light"], [data-cui-theme="light"]) .loom-logo-background,
+:root:not([data-theme="light"], [data-cui-theme="light"]) .loom-logo-cutout {
   fill: var(--blume-background);
 }
 
-:root[data-theme="dark"] .loom-logo-mark {
+:root:not([data-theme="light"], [data-cui-theme="light"]) .loom-logo-mark {
   fill: var(--blume-accent);
   stroke: var(--blume-accent);
 }
@@ -304,7 +304,7 @@
   opacity: 1;
 }
 
-:root:not([data-theme="light"]) .prose pre.astro-code span[style*="--shiki-dark:"] {
+:root:not([data-theme="light"], [data-cui-theme="light"]) .prose pre.astro-code span[style*="--shiki-dark:"] {
   color: color-mix(in srgb, var(--shiki-dark) 76%, var(--blume-foreground));
 }
 
@@ -346,6 +346,6 @@ blume-mermaid .edgeLabel p {
   color: #181818;
 }
 
-:root[data-theme="dark"] .not-prose[style*="--blume-step-title-size"] {
+:root:not([data-theme="light"], [data-cui-theme="light"]) .not-prose[style*="--blume-step-title-size"] {
   border-color: rgb(255 255 255 / 0.4);
 }
