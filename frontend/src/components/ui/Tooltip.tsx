@@ -17,8 +17,8 @@ import { Tooltip } from "@clickhouse/click-ui/Tooltip";
  * shows on touch or to keyboard focus.
  *
  * The open tooltip is the trigger's accessible description, unless it is the child's
- * `aria-label` or the child names its own `aria-describedby` (`undefined` too): then the
- * child's stands alone, so a tooltip that repeats the name, or a reason the child points
+ * `aria-label`, the child points `aria-describedby` at a description of its own, or
+ * `describes` is false: a tooltip that repeats the name, or a reason the child points
  * at, is not read twice.
  *
  * Under the provider main.tsx mounts (tests get the same one from src/test/rtl.tsx). Its
@@ -32,9 +32,12 @@ export interface TipProps {
   /** Keep the tooltip shut, for callers that toggle it. The child stays mounted (and keeps
    *  its focus) either way. */
   disabled?: boolean;
+  /** False when the child's name or its own description already says what the tooltip
+   *  says. */
+  describes?: boolean;
 }
 
-export function Tip({ content, children, side = "top", disabled = false }: TipProps) {
+export function Tip({ content, children, side = "top", disabled = false, describes = true }: TipProps) {
   // Controlled for its whole life: Click UI's `disabled` alone would switch Radix between
   // controlled and uncontrolled, and Radix would keep an open state from before the switch.
   // While off, the hover and focus that open it never reach Radix: an open Radix cannot show
@@ -42,12 +45,12 @@ export function Tip({ content, children, side = "top", disabled = false }: TipPr
   // Radix compares a close with the `open` it last rendered and drops it if that is false.
   const [open, setOpen] = useState(false);
   if (disabled && open) setOpen(false); // an open state from before it was turned off
-  const own = children.props as Record<string, unknown>;
+  const own = children.props as { "aria-label"?: unknown; "aria-describedby"?: string };
   return (
     <Tooltip open={open} onOpenChange={(next) => flushSync(() => setOpen(next))}>
       <Tooltip.Trigger asChild>
         <Trigger
-          quiet={"aria-describedby" in own || own["aria-label"] === content}
+          quiet={!describes || own["aria-label"] === content || own["aria-describedby"]}
           {...(disabled && { onPointerMove: skipRadix, onFocus: skipRadix })}
         >
           {children}
@@ -63,9 +66,10 @@ export function Tip({ content, children, side = "top", disabled = false }: TipPr
 // Radix hands the trigger the open content's id, and its Slot joins that to the child's
 // own `aria-describedby` rather than letting the child's replace it: a quiet trigger
 // drops the id.
-const Trigger = forwardRef<HTMLElement, ComponentPropsWithoutRef<typeof Slot> & { quiet: boolean }>(
-  ({ quiet, ...props }, ref) => <Slot {...props} ref={ref} {...(quiet && { "aria-describedby": undefined })} />,
-);
+const Trigger = forwardRef<
+  HTMLElement,
+  ComponentPropsWithoutRef<typeof Slot> & { quiet: boolean | string | undefined }
+>(({ quiet, ...props }, ref) => <Slot {...props} ref={ref} {...(quiet && { "aria-describedby": undefined })} />);
 
 // Radix's trigger handlers skip an event the child already marked as handled.
 function skipRadix(event: SyntheticEvent) {
