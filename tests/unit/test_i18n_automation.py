@@ -246,6 +246,7 @@ def test_paid_runner_remains_main_only_with_finite_cumulative_default() -> None:
     assert "github.event.schedule == '37 */6 * * *'" in update["if"]
     assert finalize["if"] == "github.ref == 'refs/heads/main' && github.event_name == 'schedule'"
     assert finalize["runs-on"] == "ubuntu-latest"
+    assert finalize["timeout-minutes"] == "20"
     assert "environment" not in finalize
     assert finalize["steps"][0]["with"]["ref"] == "main"
     steps = update["steps"]
@@ -376,6 +377,32 @@ def test_finalizer_retries_unsubmitted_indexnow_after_translation_merge(
 
     expected = [("gh", "workflow", "run", "docs-site.yml", "--ref", "main")]
     assert calls == (expected if dispatches else [])
+
+
+def test_finalizer_retries_previous_merge_while_next_translation_batch_waits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_REPOSITORY", "ClickHouse/loom")
+    calls: list[tuple[str, ...]] = []
+    paths: list[str] = []
+
+    def api(path: str) -> Any:
+        paths.append(path)
+        if "state=closed" in path:
+            return [{"merged_at": "2026-11-27T18:00:00Z", "merge_commit_sha": "b" * 40}]
+        if "actions/workflows/docs-site.yml/runs" in path:
+            return {"workflow_runs": []}
+        if "state=open" in path:
+            return [{"number": 7}]
+        raise AssertionError(path)
+
+    monkeypatch.setattr(a, "api", api)
+    monkeypatch.setattr(a, "command", lambda *args, **kwargs: calls.append(args) or "")
+
+    a.finalize()
+
+    assert calls == [("gh", "workflow", "run", "docs-site.yml", "--ref", "main")]
+    assert not any("state=open" in path for path in paths)
 
 
 def test_finalizer_retries_the_latest_unsubmitted_translation_merge(

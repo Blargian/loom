@@ -99,7 +99,9 @@ def test_public_components_and_shared_build_inputs_submit_affected_pages() -> No
         )
     )
     assert indexnow.urls_for({"docs/components/SiteFrame.astro": "M"}) == public_pages
+    assert indexnow.urls_for({"docs/lib/adoption-chart-series.mjs": "M"}) == public_pages
     assert indexnow.urls_for({"docs/lib/adoption-data.mjs": "M"}) == public_pages
+    assert indexnow.urls_for({"docs/lib/adoption-request.mjs": "M"}) == public_pages
     assert indexnow.urls_for({"docs/lib/adoption-data.test.mjs": "M"}) == []
     assert indexnow.urls_for({"docs/scripts/public-pages.json": "M"}) == public_pages
     assert indexnow.urls_for({"docs/scripts/home-locales.json": "M"}) == public_pages

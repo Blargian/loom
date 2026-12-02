@@ -101,7 +101,7 @@ jobs:
     name: merge validated translations
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       actions: write # Read validating CI and dispatch IndexNow after the translation merge.
       contents: write # Write the validated squash merge to main.

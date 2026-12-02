@@ -438,35 +438,44 @@ def rollout_changes_allowed(base: str, candidate: str, codes: list[str]) -> bool
     return True
 
 
+def retry_indexnow_after_translation_merge(repository: str) -> bool:
+    """Dispatch the site build when the latest translation merge lacks one."""
+    owner = repository.split("/")[0]
+    closed = api(
+        f"repos/{repository}/pulls?state=closed&head={owner}:i18n/update&base=main&"
+        "sort=updated&direction=desc&per_page=100"
+    )
+    merged = max(
+        (pr for pr in closed if pr.get("merged_at")),
+        key=lambda pr: pr["merged_at"],
+        default=None,
+    )
+    if merged is None:
+        return False
+    runs = api(
+        f"repos/{repository}/actions/workflows/docs-site.yml/runs?branch=main&"
+        "status=completed&per_page=100"
+    )
+    submitted = any(
+        run.get("conclusion") == "success"
+        and run.get("created_at", "") >= merged["merged_at"]
+        and contains_commit(merged.get("merge_commit_sha", ""), run.get("head_sha", ""))
+        for run in runs["workflow_runs"]
+    )
+    if submitted:
+        return False
+    command("gh", "workflow", "run", "docs-site.yml", "--ref", "main")
+    return True
+
+
 def finalize() -> None:
     """Merge only an exact successful hosted CI head, with repository protections."""
     repository = os.environ["GITHUB_REPOSITORY"]
+    if retry_indexnow_after_translation_merge(repository):
+        return
     owner = repository.split("/")[0]
     prs = api(f"repos/{repository}/pulls?state=open&head={owner}:i18n/update&base=main&per_page=2")
     if not prs:
-        closed = api(
-            f"repos/{repository}/pulls?state=closed&head={owner}:i18n/update&base=main&"
-            "sort=updated&direction=desc&per_page=100"
-        )
-        merged = max(
-            (pr for pr in closed if pr.get("merged_at")),
-            key=lambda pr: pr["merged_at"],
-            default=None,
-        )
-        if merged is None:
-            return
-        runs = api(
-            f"repos/{repository}/actions/workflows/docs-site.yml/runs?branch=main&"
-            "status=completed&per_page=100"
-        )
-        submitted = any(
-            run.get("conclusion") == "success"
-            and run.get("created_at", "") >= merged["merged_at"]
-            and contains_commit(merged.get("merge_commit_sha", ""), run.get("head_sha", ""))
-            for run in runs["workflow_runs"]
-        )
-        if not submitted:
-            command("gh", "workflow", "run", "docs-site.yml", "--ref", "main")
         return
     if len(prs) != 1:
         return
