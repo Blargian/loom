@@ -152,7 +152,10 @@ Arguments are in the [operations reference](../../reference/operations.md#code).
 
 `code.history` lists the merged PRs that most recently touched a symbol (`name` or
 `symbol_id`), a `path`, or given PR `numbers`: number, title, author, labels, and up to
-`reviews_per_pr` (default 3, `0` = none) human review comments on that file.
+`reviews_per_pr` (default 3, `0` = none) human review comments on that file. For a symbol
+or a path, `limit` (default 5, at most 50) and `offset` (at most 10,000) page back through
+the PRs of its files (every file that defines a name), newest first; a `numbers` lookup
+answers in one page of up to `limit` PRs and refuses `offset`.
 `code.symbol_history` narrows this to one function's regression history: the PRs that
 touched its span, their linked issues and reverts, and the review comments inside it.
 
