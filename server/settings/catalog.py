@@ -4488,6 +4488,8 @@ class ObservabilitySettings(BaseModel):
     # Comma-separated path regexes the FastAPI instrumentation opens no span
     # for (health polls). "" = instrument every path but the sign-in routes
     # (/oauth/ and /v1/connect/), which are always left out: their URLs carry codes.
+    # Call spans (an HTTP op or an MCP `tools/call`) are still recorded on an
+    # excluded path.
     otel_excluded_urls: str = "/v1/health"
 
     # Scales every op's p99 budget (OP_BUDGETS_P99_MS in server/settings/catalog.py,
