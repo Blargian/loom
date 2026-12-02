@@ -1478,9 +1478,12 @@ class CodeSettings(BaseModel):
     # vote.
     code_pr_check_mass_files: int = 200
     # --- merged-PR backfill ---------------------------------------------------
-    # Months of merged PRs `loom code backfill-prs` (and a cold worker)
-    # fetch; matches the churn window in code/app/risk.py.
+    # Months of merged-PR history the code_pr_history worker and `loom code backfill-prs`
+    # read back to; matches the churn window in code/app/risk.py.
     code_pr_backfill_months: int = 12
+    # Merged PRs an hour the code_pr_history worker walks back through for GitHub entries
+    # (two or three requests each); 0 leaves the window to `loom code backfill-prs`.
+    code_pr_backfill_prs_per_hour: int = Field(default=800, ge=0)
     # --- embedding recovery ---------------------------------------------------
     # Embedding recovery for code_chunks/code_summaries stubs (dim=0).
     code_embed_recovery_enabled: bool = False
