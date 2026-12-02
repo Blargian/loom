@@ -192,6 +192,31 @@ class CodeRepoBase:
             ],
         )
 
+    async def rewrite_state(
+        self, org: str, ns: str, key: str, value: str, detail: str = ""
+    ) -> None:
+        """`set_state` for a key that processes on several hosts rewrite in turn under a
+        claim (the dependents record): the row's version is past the key's newest row, on
+        ClickHouse's clock (`next_version`), so the writer that holds the claim replaces
+        that row under FINAL whatever its own clock."""
+        version = await next_version(
+            self._ch, "loom.code_index_state", {"org": org, "namespace": ns, "state_key": key}
+        )
+        await self._ch.insert(
+            "loom.code_index_state",
+            [
+                {
+                    "org": org,
+                    "namespace": ns,
+                    "state_key": key,
+                    "state_value": value,
+                    "detail": detail,
+                    "updated_at": _now(),
+                    "version": version,
+                }
+            ],
+        )
+
     @staticmethod
     def tombstone_of(table: str, live_row: dict[str, Any]) -> dict[str, Any]:
         """Mirror a live row into its tombstone version row."""
