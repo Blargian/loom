@@ -1683,6 +1683,14 @@ Task inbox webhooks and memory webhooks share one sender (`server/core/webhooks.
   `sha256:<digest>/<length>`, not text (`server/observability/event_args.py`).
 - **Errors.** A 500 carries only the request id, never exception text.
 - **Repository.** `make lint` runs `scripts/gates/check_no_secrets.py` over tracked files.
+- **TypeScript SDK credentials.** When a token provider sets an `origin` (`MachineLogin`
+  always does), `Transport.providerBearer` (`sdk/typescript/src/transport.ts`) refuses its
+  token for a request to another origin, before reading the token. The constructor drops an
+  `Authorization` header of any letter case from `TransportOptions.headers`. `redactHeaders`
+  (`sdk/typescript/src/logging.ts`) prepares every logged header value. `toJSON` shows the
+  credential only as `apiKeyHint`, and the key lives in a private field that `inspect` does
+  not show. These hold for `post` in the
+  [transport property tests](../development/testing.md#sdk-transport-properties).
 
 ## Invariants
 
