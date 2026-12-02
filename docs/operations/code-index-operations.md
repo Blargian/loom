@@ -99,7 +99,9 @@ when the deployment indexes more than one repository.
   run the commands above again once a colour deployment's previous colour has stopped.
 
 - **A GitHub token** (`LOOM_CODE_GITHUB_TOKEN`, or `github_token` per entry) for
-  merged-PR history and for private remotes.
+  merged-PR history and for private remotes. On a Forgejo host the entry's
+  `github_token` is that host's token, never `LOOM_CODE_GITHUB_TOKEN`
+  ([PR history from Forgejo](../features/code-index/history-and-prs.md#forgejo-hosts)).
 
 ## Configure the entry
 
@@ -121,7 +123,7 @@ LOOM_CODE_REPOS_JSON='[
 | Field                                | Meaning                                                                                                                       |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `namespace`, `org`                   | where the index lives                                                                                                         |
-| `repo`                               | `owner/name` on GitHub                                                                                                        |
+| `repo`                               | `owner/name` on GitHub, `host/owner/name` on a Forgejo host                                                                   |
 | `git_dir`, `git_remote`              | the bare clone and its remote; entries that share a clone name the same remote                                                |
 | `git_branch`                         | the branch this namespace tracks                                                                                              |
 | `path_prefixes`                      | comma-separated prefixes to index; an entry without it indexes the whole tree minus the built-in denylist                     |
@@ -137,6 +139,7 @@ LOOM_CODE_REPOS_JSON='[
 | `scip_extra_producers`               | further compiler-tier producers over the same tree (a Python repository with a TypeScript frontend), each in its own checkout |
 | `git_extra_branches`                 | globs of other remote branches the shared mirror should carry                                                                 |
 | `github_token`                       | per-entry override of `LOOM_CODE_GITHUB_TOKEN`                                                                                |
+| `forge`                              | `forgejo` for a Forgejo host: its pull requests are read from the host's API                                                  |
 | `git_proxy_identity`                 | the user name its git presents to an operator's [git proxy](#git-through-a-forward-proxy); unset, the deployment's default    |
 
 Name a `git_remote` host in ASCII, as punycode for an internationalised name: a page
@@ -148,7 +151,10 @@ applies to every git a repository job runs, the compiler tier's dependency fetch
 submodule updates included, not only the entry's remote, so include the public roots
 when any of those reach a public host. Repository jobs read no system or global git
 config and inherit no `GIT_SSL_CAINFO` or `SSL_CERT_FILE`, so this setting is how a
-bundle reaches them. Loom does not check the path when it loads the setting: name an
+bundle reaches them. The Forgejo REST client behind a Forgejo entry's PR history
+verifies the host against the same bundle, in place of its default roots, whether the
+entry's `git_remote` is HTTPS or SSH, so the bundle vouches for that host too. Loom
+does not check the path when it loads the setting: name an
 absolute path to a file the job can see. The sandbox mounts `/etc/ssl`,
 `/etc/ca-certificates` and `/usr` read-only, so `/etc/ssl` is the place to put the
 bundle; a link works when its target is inside one of those trees too. A relative path,
@@ -376,7 +382,8 @@ docker exec loom-workers loom code backfill-prs --namespace code-myrepo --org ac
   had already stopped, a cursor or watermark write, and the insert of
   `--dialect-folder-pass`.
 - `backfill-prs` loads merged-PR history from GitHub, resumable by cursor and bounded by
-  GitHub's rate limit (`LOOM_CODE_PR_BACKFILL_MONTHS`, default 12). `backfill-reviews`
+  GitHub's rate limit (`LOOM_CODE_PR_BACKFILL_MONTHS`, default 12), or from a Forgejo
+  host's API. `backfill-reviews`
   adds inline review comments, `backfill-assignees` requested reviewers, and
   `backfill-items` issues and PRs in any state.
 - **The worker does not start a first index for a configured entry.** An entry without a
