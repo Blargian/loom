@@ -3540,7 +3540,7 @@
            "nargs": null,
            "type": null,
            "required": true,
-           "help": null,
+           "help": "The org of the namespace holding the document",
            "metavar": null
           },
           {
@@ -3797,7 +3797,7 @@
            "nargs": null,
            "type": null,
            "required": true,
-           "help": null,
+           "help": "The org of the namespace the sources live in",
            "metavar": null
           },
           {
@@ -14392,7 +14392,7 @@
        "nargs": null,
        "type": null,
        "required": false,
-       "help": null,
+       "help": "the org of the tracker namespace (default: LOOM_TRACKER_ORG)",
        "metavar": null
       },
       {
@@ -14527,7 +14527,7 @@
        "nargs": null,
        "type": null,
        "required": false,
-       "help": null,
+       "help": "the org of the tracker namespace (default: LOOM_TRACKER_ORG)",
        "metavar": null
       },
       {
