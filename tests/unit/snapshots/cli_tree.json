@@ -9677,7 +9677,7 @@
        "nargs": null,
        "type": null,
        "required": true,
-       "help": null,
+       "help": "Org that owns the claim",
        "metavar": null
       },
       {
@@ -9692,7 +9692,7 @@
        "nargs": null,
        "type": null,
        "required": true,
-       "help": null,
+       "help": "Namespace of the claim to release",
        "metavar": null
       },
       {
@@ -15728,7 +15728,7 @@
        "nargs": null,
        "type": null,
        "required": true,
-       "help": null,
+       "help": "Org that owns the namespace",
        "metavar": null
       },
       {
@@ -15743,7 +15743,7 @@
        "nargs": null,
        "type": null,
        "required": true,
-       "help": null,
+       "help": "Namespace whose knowledge documents are re-chunked",
        "metavar": null
       },
       {
@@ -15853,7 +15853,7 @@
        "nargs": null,
        "type": null,
        "required": false,
-       "help": null,
+       "help": "json: MCP tools/list manifest with loom extras; cedar: Cedar schema",
        "metavar": null
       },
       {
@@ -15933,7 +15933,7 @@
        "nargs": null,
        "type": null,
        "required": true,
-       "help": null,
+       "help": "Org that owns the namespace",
        "metavar": null
       },
       {
@@ -15948,7 +15948,7 @@
        "nargs": null,
        "type": null,
        "required": true,
-       "help": null,
+       "help": "Namespace whose lexical stats are recomputed",
        "metavar": null
       },
       {
@@ -15963,7 +15963,7 @@
        "nargs": 0,
        "type": null,
        "required": false,
-       "help": null,
+       "help": "Skip knowledge chunks",
        "metavar": null
       },
       {
@@ -15978,7 +15978,7 @@
        "nargs": 0,
        "type": null,
        "required": false,
-       "help": null,
+       "help": "Skip memory excerpts",
        "metavar": null
       }
      ]
